@@ -1,4 +1,4 @@
-name: Scraper Config
+name: Search Scraper
 
 on:
   workflow_dispatch:
