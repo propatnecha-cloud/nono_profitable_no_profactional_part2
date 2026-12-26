@@ -1,0 +1,61 @@
+{
+  "generated_at_utc": "2026-12-26T03:21:48+00:00",
+  "listing_pages": 5,
+  "total_links_discovered_including_duplicates": 116,
+  "unique_video_pages_attempted": 116,
+  "duplicate_video_links_skipped": 0,
+  "videos_with_matching_mp4": 116,
+  "unresolved_videos": 0,
+  "per_listing": [
+    {
+      "category": "movie",
+      "listing_url": "https://www.superporn.com/series/full-movies",
+      "discovered": 24,
+      "unique_attempted": 24,
+      "duplicates_skipped": 0,
+      "mp4_found": 24,
+      "no_mp4": 0,
+      "errors": 0
+    },
+    {
+      "category": "movie",
+      "listing_url": "https://www.superporn.com/series/full-movies/2",
+      "discovered": 24,
+      "unique_attempted": 24,
+      "duplicates_skipped": 0,
+      "mp4_found": 24,
+      "no_mp4": 0,
+      "errors": 0
+    },
+    {
+      "category": "movie",
+      "listing_url": "https://www.superporn.com/series/full-movies/3",
+      "discovered": 24,
+      "unique_attempted": 24,
+      "duplicates_skipped": 0,
+      "mp4_found": 24,
+      "no_mp4": 0,
+      "errors": 0
+    },
+    {
+      "category": "movie",
+      "listing_url": "https://www.superporn.com/series/full-movies/4",
+      "discovered": 24,
+      "unique_attempted": 24,
+      "duplicates_skipped": 0,
+      "mp4_found": 24,
+      "no_mp4": 0,
+      "errors": 0
+    },
+    {
+      "category": "movie",
+      "listing_url": "https://www.superporn.com/series/full-movies/5",
+      "discovered": 20,
+      "unique_attempted": 20,
+      "duplicates_skipped": 0,
+      "mp4_found": 20,
+      "no_mp4": 0,
+      "errors": 0
+    }
+  ]
+}
