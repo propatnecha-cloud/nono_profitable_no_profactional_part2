@@ -16,13 +16,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
+from video_url import canonical_video_url
+
 from bs4 import BeautifulSoup
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.chrome.options import Options
 
 LOG = logging.getLogger("superporn")
-VIDEO_PATH = re.compile(r"^/video/[^/?#]+/?$", re.I)
+VIDEO_PATH = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2})?/)?video/[^/?#]+/?$", re.I)
 MEDIA_EXT = re.compile(r"\.mp4$", re.I)
 URL_IN_HTML = re.compile(r"https?://[^\s\"'<>\\]+?\.mp4(?:\?[^\s\"'<>\\]*)?", re.I)
 BAD_URL = ("_tpl_", ".m3u8", ".m4s", ".ts")
@@ -118,38 +120,63 @@ def network_mp4_urls(driver, cfg):
 
 
 def page_mp4_urls(driver, cfg):
+    """Return MP4s attached to the actual visible HTML5 player only.
+
+    Do not scrape every MP4 in page HTML or Resource Timing: those collections
+    also contain recommendation previews, ads, and unrelated page resources.
+    """
+    try:
+        groups = driver.execute_script("""
+            return Array.from(document.querySelectorAll('video'))
+              .filter(v => v.getClientRects().length)
+              .map(v => {
+                const rect = v.getBoundingClientRect();
+                const current = v.currentSrc || '';
+                const sources = current ? [current] :
+                  [v.getAttribute('src'),
+                   ...Array.from(v.querySelectorAll('source')).map(s =>
+                     s.getAttribute('src'))].filter(Boolean);
+                return {area: Math.max(0, rect.width) * Math.max(0, rect.height),
+                        urls: sources};
+              })
+              .sort((a, b) => b.area - a.area);
+        """) or []
+    except WebDriverException:
+        return []
+
+    # Use only the largest visible player; never merge sources from adverts or
+    # other video elements into the requested video's candidate list.
+    if not groups:
+        return []
     found = []
-    try:
-        raw = driver.execute_script("""
-            return [...document.querySelectorAll('video,video source')]
-                .flatMap(el => [el.currentSrc,el.src,el.getAttribute('src')])
-                .filter(Boolean);
-        """) or []
-        for u in raw:
-            u = urljoin(driver.current_url, u)
-            if media_ok(u, cfg) and u not in found:
-                found.append(u)
-    except WebDriverException:
-        pass
-    try:
-        for u in URL_IN_HTML.findall(driver.page_source):
-            u = clean(u)
-            if media_ok(u, cfg) and u not in found:
-                found.append(u)
-    except WebDriverException:
-        pass
-    # Chrome resource performance entries can contain MP4 requests even when
-    # video.currentSrc remains a blob: URL. Read only URLs actually observed.
-    try:
-        resource_urls = driver.execute_script("""
-            return performance.getEntriesByType('resource').map(e => e.name);
-        """) or []
-        for u in resource_urls:
-            if media_ok(u, cfg) and u not in found:
-                found.append(clean(u))
-    except WebDriverException:
-        pass
+    for raw in groups[0].get("urls", []):
+        url = urljoin(driver.current_url, raw)
+        if media_ok(url, cfg) and url not in found:
+            found.append(clean(url))
     return found
+
+
+def claim_stream_url(stream_owners, stream_url, page_url):
+    """Claim a stream for one page; reject reuse by a different page."""
+    owner = stream_owners.get(stream_url)
+    if owner and owner != page_url:
+        return False
+    stream_owners[stream_url] = page_url
+    return True
+
+
+def choose_page_media(player_urls, network_urls):
+    """Choose only a stream unambiguously associated with the current page.
+
+    Prefer the visible player's currentSrc/source. Network capture is a
+    fallback only when exactly one distinct MP4 was observed for this page.
+    Ambiguous pages are left unresolved rather than silently mis-mapped.
+    """
+    player_urls = list(dict.fromkeys(clean(u) for u in player_urls if u))
+    if player_urls:
+        return select_media(player_urls)
+    network_urls = list(dict.fromkeys(clean(u) for u in network_urls if u))
+    return network_urls[0] if len(network_urls) == 1 else ""
 
 
 def click_play(driver):
@@ -190,33 +217,72 @@ def click_play(driver):
 
 
 def extract_video_links(driver, listing, cfg):
+    """Collect listing links while progressively scrolling lazy-loaded pages.
+
+    A single jump to document.body.scrollHeight can miss cards that are only
+    inserted as intermediate scroll positions are reached. Keep scrolling in
+    viewport-sized steps until the page is at the bottom and the number of
+    discovered video links has remained stable for several rounds, subject to
+    a hard max_scrolls safety cap.
+    """
     safe_page(driver, listing)
     time.sleep(float(cfg.get("page_wait_seconds", 2)))
     src = driver.page_source
     if is_challenge(src) or is_challenge(driver.title):
         raise RuntimeError(f"Security challenge at {listing}; no bypass attempted")
+
     links = {}
-    scrolls = int(cfg.get("scroll_count", 2))
-    for index in range(scrolls + 1):
+    max_scrolls = max(0, int(cfg.get("max_scrolls", 100)))
+    stable_limit = max(1, int(cfg.get("stable_scroll_rounds", 5)))
+    scroll_wait = max(0.2, float(cfg.get("scroll_wait_seconds", 1.5)))
+    stable_rounds = 0
+
+    def collect_visible_links():
+        before = len(links)
         soup = BeautifulSoup(driver.page_source, "html.parser")
         for a in soup.select("a[href]"):
-            url = urljoin(listing, a.get("href", ""))
-            p = urlparse(url)
-            if p.hostname not in ("www.superporn.com", "superporn.com"):
+            canonical = canonical_video_url(a.get("href", ""), listing)
+            if not canonical:
                 continue
-            if not VIDEO_PATH.match(p.path):
-                continue
-            canonical = f"https://www.superporn.com{p.path.rstrip('/')}"
             img = a.find("img")
-            title = a.get("title") or (img.get("alt") if img else "") or a.get_text(" ", strip=True)
+            title = (a.get("title") or (img.get("alt") if img else "")
+                     or a.get_text(" ", strip=True))
             thumb = ""
             if img:
-                thumb = img.get("data-src") or img.get("data-original") or img.get("src") or ""
-            links.setdefault(canonical, {"title": title.strip(), "thumbnail": urljoin(listing, thumb) if thumb else ""})
-        LOG.info("Listing scroll %d: %d video links", index, len(links))
-        if index < scrolls:
-            driver.execute_script("window.scrollTo(0, document.body.scrollHeight)")
-            time.sleep(1.3)
+                thumb = (img.get("data-src") or img.get("data-original")
+                         or img.get("src") or "")
+            links.setdefault(canonical, {
+                "title": title.strip(),
+                "thumbnail": urljoin(listing, thumb) if thumb else ""
+            })
+        return len(links) - before
+
+    collect_visible_links()
+    for index in range(max_scrolls):
+        added = driver.execute_script("""
+            const oldY = window.scrollY;
+            const step = Math.max(Math.floor(window.innerHeight * 0.8), 500);
+            window.scrollBy(0, step);
+            return {oldY, newY: window.scrollY,
+                    atBottom: window.innerHeight + window.scrollY >=
+                              document.documentElement.scrollHeight - 4};
+        """) or {}
+        time.sleep(scroll_wait)
+        new_links = collect_visible_links()
+        if new_links:
+            stable_rounds = 0
+        else:
+            stable_rounds += 1
+        at_bottom = bool(added.get("atBottom"))
+        LOG.info("Listing scroll %d/%d: %d video links (+%d), bottom=%s, stable=%d/%d",
+                 index + 1, max_scrolls, len(links), new_links, at_bottom,
+                 stable_rounds, stable_limit)
+        if at_bottom and stable_rounds >= stable_limit:
+            break
+
+    if max_scrolls and index + 1 >= max_scrolls:
+        LOG.warning("Reached max_scrolls=%d for %s; listing may contain more items",
+                    max_scrolls, listing)
     return links
 
 
@@ -244,17 +310,21 @@ def scrape_video(driver, url, fallback, cfg, category):
     thumb = (image_meta.get("content", "") if image_meta else "") or fallback.get("thumbnail", "")
     play = click_play(driver)
     LOG.info("Player activation attempted=%s for %s", play, url)
-    found = []
+    network_found = []
+    player_found = []
+    selected = ""
     for s in range(int(cfg.get("video_wait_seconds", 10)) + 1):
-        for u in network_mp4_urls(driver, cfg) + page_mp4_urls(driver, cfg):
-            if u not in found:
-                found.append(u)
-        if found:
-            LOG.info("Observed target MP4 after %d second(s)", s)
+        for u in network_mp4_urls(driver, cfg):
+            if u not in network_found:
+                network_found.append(u)
+        player_found = page_mp4_urls(driver, cfg)
+        selected = choose_page_media(player_found, network_found)
+        if selected:
+            LOG.info("Unambiguous player MP4 identified after %d second(s)", s)
             break
         time.sleep(1)
-    LOG.info("Observed target MP4 URLs=%d", len(found))
-    selected = select_media(found)
+    LOG.info("Player MP4 URLs=%d; page network MP4 URLs=%d",
+             len(player_found), len(network_found))
     if selected:
         LOG.info("Captured actual playing-page MP4 host=%s url=%s", urlparse(selected).hostname, selected)
     if not selected:
@@ -312,6 +382,8 @@ def atomic_json_write(filename, data):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="super_config.json")
+    ap.add_argument("--discover-only", action="store_true",
+                    help="Only collect video-page links; do not open video pages or inspect media")
     args = ap.parse_args()
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -323,9 +395,11 @@ def main():
     # No arbitrary 25-video limit: process all configured pages. Only media-confirmed
     # entries enter the main playlist; unsuccessful pages are recorded separately.
     seen = set()
+    stream_owners = {}
     records = []
     failed = []
     page_stats = []
+    discovered_records = []
     driver = None
     attempts = 0
     try:
@@ -347,6 +421,17 @@ def main():
                     continue
                 stat["discovered"] = len(discovered)
                 LOG.info("Found %d video pages", len(discovered))
+                for page_url, details in discovered.items():
+                    discovered_records.append({
+                        "category": category,
+                        "listing_url": listing,
+                        "page_url": page_url,
+                        "title": details.get("title", ""),
+                        "thumbnail": details.get("thumbnail", "")
+                    })
+                if args.discover_only:
+                    LOG.info("Discover-only: skipping media extraction for %s", listing)
+                    continue
                 items = list(discovered.items())
                 limit = int(cfg.get("max_videos_per_listing", 0))
                 if limit > 0:
@@ -361,9 +446,24 @@ def main():
                     try:
                         item = scrape_video(driver, url, fallback, cfg, category)
                         if item:
-                            records.append(item)
-                            stat["mp4_found"] += 1
-                            atomic_json_write(out, records)
+                            stream = item["stream_url"]
+                            owner = stream_owners.get(stream)
+                            if not claim_stream_url(stream_owners, stream, url):
+                                # Never silently assign one stream to two
+                                # distinct video pages. Record it for review.
+                                stat["no_mp4"] += 1
+                                failed.append({
+                                    "category": category, "page_url": url,
+                                    "listing_url": listing,
+                                    "reason": "stream_url_collision",
+                                    "detail": f"Stream already assigned to {owner}"
+                                })
+                                LOG.error("Rejecting stream collision: %s (already assigned to %s)",
+                                          url, owner)
+                            else:
+                                records.append(item)
+                                stat["mp4_found"] += 1
+                                atomic_json_write(out, records)
                         else:
                             stat["no_mp4"] += 1
                             failed.append({"category": category, "page_url": url,
@@ -398,21 +498,29 @@ def main():
                 pass
         summary = {
             "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "mode": "discover_only" if args.discover_only else "full_scrape",
             "listing_pages": len(page_stats),
             "total_links_discovered_including_duplicates": sum(x["discovered"] for x in page_stats),
             "unique_video_pages_attempted": attempts,
             "duplicate_video_links_skipped": sum(x["duplicates_skipped"] for x in page_stats),
             "videos_with_matching_mp4": len(records),
+            "discovered_video_page_records": len(discovered_records),
+            "unique_discovered_video_pages": len({x["page_url"] for x in discovered_records}),
             "unresolved_videos": len(failed),
             "per_listing": page_stats,
         }
         atomic_json_write(summary_out, summary)
         atomic_json_write(failed_out, failed)
+        if args.discover_only:
+            atomic_json_write(out.with_name("super_discovered.json"), discovered_records)
         LOG.info("FINAL COUNTS: listed=%d unique_attempted=%d mp4_found=%d unresolved=%d",
                  summary["total_links_discovered_including_duplicates"],
                  attempts, len(records), len(failed))
         LOG.info("Reports: %s and %s", summary_out, failed_out)
-    if records:
+    if args.discover_only:
+        LOG.info("Discovery complete: %d unique video pages; see super_discovered.json",
+                 summary["unique_discovered_video_pages"])
+    elif records:
         LOG.info("Saved %d video entries to %s", len(records), out)
     else:
         LOG.error("No matching MP4 streams; existing playlist preserved")

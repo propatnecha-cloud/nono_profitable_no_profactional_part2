@@ -16,11 +16,11 @@
     }
   ],
   "output_json": "super_playlist.json",
-  "allowed_media_hosts": [
-    "cdnst.superporn.com"
-  ],
+  "allowed_media_hosts": ["cdnst.superporn.com"],
   "max_videos_per_listing": 0,
-  "scroll_count": 3,
+  "max_scrolls": 100,
+  "stable_scroll_rounds": 5,
+  "scroll_wait_seconds": 1.5,
   "page_wait_seconds": 2,
   "video_wait_seconds": 12,
   "page_load_timeout": 25,

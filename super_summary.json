@@ -1,26 +1,29 @@
 {
-  "generated_at_utc": "2026-12-26T17:11:08+00:00",
+  "generated_at_utc": "2026-12-26T18:09:01+00:00",
+  "mode": "discover_only",
   "listing_pages": 9,
-  "total_links_discovered_including_duplicates": 43,
-  "unique_video_pages_attempted": 43,
+  "total_links_discovered_including_duplicates": 216,
+  "unique_video_pages_attempted": 0,
   "duplicate_video_links_skipped": 0,
-  "videos_with_matching_mp4": 43,
+  "videos_with_matching_mp4": 0,
+  "discovered_video_page_records": 216,
+  "unique_discovered_video_pages": 216,
   "unresolved_videos": 0,
   "per_listing": [
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai",
-      "discovered": 3,
-      "unique_attempted": 3,
+      "discovered": 24,
+      "unique_attempted": 0,
       "duplicates_skipped": 0,
-      "mp4_found": 3,
+      "mp4_found": 0,
       "no_mp4": 0,
       "errors": 0
     },
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai/2",
-      "discovered": 0,
+      "discovered": 24,
       "unique_attempted": 0,
       "duplicates_skipped": 0,
       "mp4_found": 0,
@@ -30,7 +33,7 @@
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai/3",
-      "discovered": 0,
+      "discovered": 24,
       "unique_attempted": 0,
       "duplicates_skipped": 0,
       "mp4_found": 0,
@@ -40,17 +43,17 @@
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai/4",
-      "discovered": 9,
-      "unique_attempted": 9,
+      "discovered": 24,
+      "unique_attempted": 0,
       "duplicates_skipped": 0,
-      "mp4_found": 9,
+      "mp4_found": 0,
       "no_mp4": 0,
       "errors": 0
     },
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai/5",
-      "discovered": 0,
+      "discovered": 24,
       "unique_attempted": 0,
       "duplicates_skipped": 0,
       "mp4_found": 0,
@@ -60,7 +63,7 @@
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai/6",
-      "discovered": 0,
+      "discovered": 24,
       "unique_attempted": 0,
       "duplicates_skipped": 0,
       "mp4_found": 0,
@@ -70,17 +73,17 @@
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai/9",
-      "discovered": 12,
-      "unique_attempted": 12,
+      "discovered": 24,
+      "unique_attempted": 0,
       "duplicates_skipped": 0,
-      "mp4_found": 12,
+      "mp4_found": 0,
       "no_mp4": 0,
       "errors": 0
     },
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai/10",
-      "discovered": 0,
+      "discovered": 24,
       "unique_attempted": 0,
       "duplicates_skipped": 0,
       "mp4_found": 0,
@@ -90,10 +93,10 @@
     {
       "category": "anime",
       "listing_url": "https://www.superporn.com/hentai/15",
-      "discovered": 19,
-      "unique_attempted": 19,
+      "discovered": 24,
+      "unique_attempted": 0,
       "duplicates_skipped": 0,
-      "mp4_found": 19,
+      "mp4_found": 0,
       "no_mp4": 0,
       "errors": 0
     }
