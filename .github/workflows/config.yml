@@ -1,4 +1,4 @@
-name: Config Scraper
+name: Search Scraper
 
 on:
   workflow_dispatch:
@@ -56,6 +56,10 @@ jobs:
       - name: Install dependencies
         if: steps.due.outputs.run == 'true'
         run: python -m pip install selenium beautifulsoup4
+
+      - name: Run regression tests
+        if: steps.due.outputs.run == 'true'
+        run: python -m unittest discover -s tests -v
 
       - name: Run scraper
         if: steps.due.outputs.run == 'true'
